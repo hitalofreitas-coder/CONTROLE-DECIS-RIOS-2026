@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Controle Acórdãos 2026 — SECEX · TCE/AM</title>
+<title>Controle Concomitante 2026 — SECEX · TCE/AM</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700;800&display=swap');
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -174,6 +175,11 @@ tr:hover td{background:var(--panel2);color:var(--text);}
 .pag button.active{background:var(--cyan);color:var(--bg);border-color:var(--cyan);font-weight:700;}
 .pag button:hover:not(.active){background:var(--border2);}
 
+/* REPORT PERIOD BUTTONS */
+.rep-period-btn{font-family:var(--mono);font-size:11px;font-weight:600;background:var(--panel2);border:1px solid var(--border2);border-radius:4px;padding:7px 16px;cursor:pointer;color:var(--text2);text-transform:uppercase;letter-spacing:.04em;}
+.rep-period-btn:hover{background:var(--border2);color:var(--text);}
+.rep-period-btn.active{background:var(--cyan-dim);border-color:var(--cyan);color:var(--cyan);}
+
 /* FOOTER */
 .footer{border-top:1px solid var(--border);padding:8px 1.5rem;font-size:10px;color:var(--text3);display:flex;justify-content:space-between;flex-shrink:0;font-family:var(--mono);background:var(--bg2);}
 </style>
@@ -204,6 +210,7 @@ tr:hover td{background:var(--panel2);color:var(--text);}
   <div class="tab" data-view="timeline" onclick="switchTab(this)">Linha do Tempo</div>
   <div class="tab" data-view="alerts" onclick="switchTab(this)">Alertas de Prazo</div>
   <div class="tab" data-view="table" onclick="switchTab(this)">Processos</div>
+  <div class="tab" data-view="reports" onclick="switchTab(this)">📄 Relatórios</div>
   <div class="tab" data-view="config" onclick="switchTab(this)">⚙ Configuração</div>
 </div>
 
@@ -307,6 +314,58 @@ tr:hover td{background:var(--panel2);color:var(--text);}
     </div>
   </div>
 
+  <!-- VIEW: REPORTS -->
+  <div class="view" id="view-reports">
+    <div class="slabel">Gerador de relatórios</div>
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-head"><span class="panel-title">Selecione o período</span></div>
+
+      <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
+        <button class="rep-period-btn active" data-period="mensal" onclick="setRepPeriod(this)">Mensal</button>
+        <button class="rep-period-btn" data-period="trimestral" onclick="setRepPeriod(this)">Trimestral</button>
+        <button class="rep-period-btn" data-period="semestral" onclick="setRepPeriod(this)">Semestral</button>
+        <button class="rep-period-btn" data-period="anual" onclick="setRepPeriod(this)">Anual</button>
+        <button class="rep-period-btn" data-period="custom" onclick="setRepPeriod(this)">Personalizado</button>
+      </div>
+
+      <div class="config-strip" style="margin-bottom:14px;">
+        <div class="cfield">
+          <label>Coluna de data de referência</label>
+          <select id="rep-date-col" style="font-size:12px;padding:5px 9px;border:1px solid var(--border2);border-radius:4px;background:var(--bg2);color:var(--text);font-family:var(--mono);min-width:220px;">
+          </select>
+        </div>
+        <div class="cfield" id="rep-quick-wrap">
+          <label>Período rápido</label>
+          <select id="rep-quick" style="font-size:12px;padding:5px 9px;border:1px solid var(--border2);border-radius:4px;background:var(--bg2);color:var(--text);font-family:var(--mono);min-width:180px;"></select>
+        </div>
+        <div class="cfield" id="rep-custom-wrap" style="display:none;">
+          <label>De</label>
+          <input id="rep-from" type="date">
+        </div>
+        <div class="cfield" id="rep-custom-wrap2" style="display:none;">
+          <label>Até</label>
+          <input id="rep-to" type="date">
+        </div>
+        <div class="cfield">
+          <button class="btn btn-cyan" onclick="previewRelatorio()">🔍 Pré-visualizar</button>
+        </div>
+      </div>
+
+      <div id="rep-preview-box" style="display:none;">
+        <div class="kpi-grid" style="margin-bottom:14px;">
+          <div class="kpi"><div class="kpi-top"><span class="kpi-label">Processos no período</span></div><div class="kpi-val" id="rep-total">—</div></div>
+          <div class="kpi k-green"><div class="kpi-top"><span class="kpi-label">Respondidos</span></div><div class="kpi-val" id="rep-resp">—</div></div>
+          <div class="kpi k-amber"><div class="kpi-top"><span class="kpi-label">Aguardando</span></div><div class="kpi-val" id="rep-aguard">—</div></div>
+          <div class="kpi k-purple"><div class="kpi-top"><span class="kpi-label">Somente conhecimento</span></div><div class="kpi-val" id="rep-conhec">—</div></div>
+        </div>
+        <div style="font-size:11px;color:var(--text2);margin-bottom:10px;" id="rep-range-label">—</div>
+        <button class="btn btn-cyan" onclick="exportarXLS()" style="font-size:13px;padding:9px 18px;">⬇ Exportar XLS (resumo + processos)</button>
+      </div>
+
+      <div style="font-size:11px;color:var(--text3);margin-top:12px;" id="rep-empty-hint">Selecione o período e clique em pré-visualizar para ver os totais antes de exportar.</div>
+    </div>
+  </div>
+
   <!-- VIEW: CONFIG -->
   <div class="view" id="view-config">
     <div class="slabel">Configuração da fonte de dados</div>
@@ -387,12 +446,14 @@ async function loadData(){
 function detectar(cols){
   const l=cols.map(c=>c.toLowerCase());
   const find=(...kws)=>cols[l.findIndex(c=>kws.some(k=>c.includes(k)))]||null;
+  const dateCols = cols.filter((c,i)=>l[i]==='data'||l[i].startsWith('data'));
   return{
     processo:find('processo spede','processo','número','numero'),
     decisorio:find('decisório','decisorio'),
     assunto:find('assunto'),
     resultado:find('resultado'),
-    data:find('data'),
+    data:dateCols[0]||find('data'),
+    dateCols: dateCols.length?dateCols:[find('data')].filter(Boolean),
     relator:find('relator'),
     oficio:find('ofício','oficio'),
     conhecimento:find('somente','conhecimento'),
@@ -478,6 +539,14 @@ function processar(rows){
   renderAlertas(rows);
   renderFiltroDir(dirCount);
   renderTabela();
+  populateRepDateCols();
+}
+
+function populateRepDateCols(){
+  const sel=document.getElementById('rep-date-col');
+  if(!sel)return;
+  const cols=_map.dateCols&&_map.dateCols.length?_map.dateCols:[_map.data].filter(Boolean);
+  sel.innerHTML=cols.map((c,i)=>`<option value="${c}">${i===0?'Data (julgamento/acórdão)':'Data ('+c+')'}</option>`).join('');
 }
 
 const COLORS=['#22d3ee','#34d399','#fbbf24','#f87171','#a78bfa','#60a5fa','#fb923c','#4ade80'];
@@ -655,6 +724,187 @@ function iniciarPolling(){
     document.getElementById('next-sync').textContent='próxima em '+countdown+'s';
   },1000);
 }
+
+/* ══════════ RELATÓRIOS ══════════ */
+let _repPeriod='mensal';
+let _repFiltrados=[];
+
+function setRepPeriod(el){
+  document.querySelectorAll('.rep-period-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  _repPeriod=el.dataset.period;
+  const isCustom = _repPeriod==='custom';
+  document.getElementById('rep-quick-wrap').style.display = isCustom?'none':'flex';
+  document.getElementById('rep-custom-wrap').style.display = isCustom?'flex':'none';
+  document.getElementById('rep-custom-wrap2').style.display = isCustom?'flex':'none';
+  if(!isCustom) populateQuickOptions();
+  document.getElementById('rep-preview-box').style.display='none';
+  document.getElementById('rep-empty-hint').style.display='block';
+}
+
+function populateQuickOptions(){
+  const sel=document.getElementById('rep-quick');
+  const opts=[];
+  const now=new Date();
+  if(_repPeriod==='mensal'){
+    for(let i=0;i<12;i++){
+      const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+      opts.push({val:`${d.getFullYear()}-${d.getMonth()}`, label:d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})});
+    }
+  }else if(_repPeriod==='trimestral'){
+    for(let i=0;i<8;i++){
+      const baseMonth=now.getMonth()-i*3;
+      const d=new Date(now.getFullYear(),baseMonth,1);
+      const q=Math.floor(d.getMonth()/3)+1;
+      opts.push({val:`${d.getFullYear()}-Q${q}`, label:`${q}º Trimestre ${d.getFullYear()}`});
+    }
+  }else if(_repPeriod==='semestral'){
+    for(let i=0;i<6;i++){
+      const baseMonth=now.getMonth()-i*6;
+      const d=new Date(now.getFullYear(),baseMonth,1);
+      const s=d.getMonth()<6?1:2;
+      opts.push({val:`${d.getFullYear()}-S${s}`, label:`${s}º Semestre ${d.getFullYear()}`});
+    }
+  }else if(_repPeriod==='anual'){
+    for(let i=0;i<5;i++){
+      const y=now.getFullYear()-i;
+      opts.push({val:`${y}`, label:`Ano ${y}`});
+    }
+  }
+  sel.innerHTML=opts.map(o=>`<option value="${o.val}">${o.label}</option>`).join('');
+}
+
+function getRepDateRange(){
+  if(_repPeriod==='custom'){
+    const from=document.getElementById('rep-from').value;
+    const to=document.getElementById('rep-to').value;
+    if(!from||!to)return null;
+    const start=new Date(from+'T00:00:00'), end=new Date(to+'T23:59:59');
+    return{start,end,label:`${start.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`};
+  }
+  const val=document.getElementById('rep-quick').value;
+  if(!val)return null;
+  if(_repPeriod==='mensal'){
+    const[y,m]=val.split('-').map(Number);
+    const start=new Date(y,m,1), end=new Date(y,m+1,0,23,59,59);
+    return{start,end,label:start.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};
+  }
+  if(_repPeriod==='trimestral'){
+    const[y,qStr]=val.split('-'); const q=parseInt(qStr.replace('Q',''));
+    const startMonth=(q-1)*3;
+    const start=new Date(parseInt(y),startMonth,1), end=new Date(parseInt(y),startMonth+3,0,23,59,59);
+    return{start,end,label:`${q}º Trimestre ${y}`};
+  }
+  if(_repPeriod==='semestral'){
+    const[y,sStr]=val.split('-'); const s=parseInt(sStr.replace('S',''));
+    const startMonth=s===1?0:6;
+    const start=new Date(parseInt(y),startMonth,1), end=new Date(parseInt(y),startMonth+6,0,23,59,59);
+    return{start,end,label:`${s}º Semestre ${y}`};
+  }
+  if(_repPeriod==='anual'){
+    const y=parseInt(val);
+    const start=new Date(y,0,1), end=new Date(y,11,31,23,59,59);
+    return{start,end,label:`Ano ${y}`};
+  }
+  return null;
+}
+
+function previewRelatorio(){
+  const range=getRepDateRange();
+  if(!range){showError('Selecione um período válido antes de pré-visualizar.');return;}
+  clearError();
+  const useCol=document.getElementById('rep-date-col').value || _map.data;
+
+  _repFiltrados = dados.filter(r=>{
+    const d=parseDate(r[useCol]);
+    if(!d)return false;
+    return d>=range.start && d<=range.end;
+  });
+
+  let resp=0,aguard=0,conhec=0;
+  _repFiltrados.forEach(r=>{
+    const st=statusNorm(_map.status?r[_map.status]:'');
+    if(st==='respondido')resp++;
+    if(st==='aguardando')aguard++;
+    const conh=_map.conhecimento?String(r[_map.conhecimento]||''):'';
+    if(conh)conhec++;
+  });
+
+  document.getElementById('rep-total').textContent=_repFiltrados.length;
+  document.getElementById('rep-resp').textContent=resp;
+  document.getElementById('rep-aguard').textContent=aguard;
+  document.getElementById('rep-conhec').textContent=conhec;
+  document.getElementById('rep-range-label').textContent=`Período: ${range.label} (${range.start.toLocaleDateString('pt-BR')} a ${range.end.toLocaleDateString('pt-BR')})`;
+  document.getElementById('rep-preview-box').style.display='block';
+  document.getElementById('rep-empty-hint').style.display='none';
+
+  if(_repFiltrados.length===0){
+    showError('Nenhum processo encontrado nesse período. Verifique a coluna de data selecionada.');
+  }
+}
+
+function exportarXLS(){
+  if(!_repFiltrados.length){showError('Pré-visualize um período com processos antes de exportar.');return;}
+  const range=getRepDateRange();
+
+  let resp=0,aguard=0,conhec=0,semStatus=0;
+  const dirCount={}, statusCount={};
+  _repFiltrados.forEach(r=>{
+    const st=statusNorm(_map.status?r[_map.status]:'');
+    if(st==='respondido')resp++;
+    else if(st==='aguardando')aguard++;
+    else semStatus++;
+    const conh=_map.conhecimento?String(r[_map.conhecimento]||''):'';
+    if(conh)conhec++;
+    const dir=(_map.tramitacao?String(r[_map.tramitacao]||'').trim():'')||'Não atribuído';
+    dirCount[dir]=(dirCount[dir]||0)+1;
+    const stLabel=(_map.status?String(r[_map.status]||'').trim():'')||'Sem status';
+    statusCount[stLabel]=(statusCount[stLabel]||0)+1;
+  });
+
+  const resumoData=[
+    ['RELATÓRIO DE CONTROLE CONCOMITANTE — SECEX/TCE-AM'],
+    ['Período', range.label],
+    ['Intervalo', `${range.start.toLocaleDateString('pt-BR')} a ${range.end.toLocaleDateString('pt-BR')}`],
+    ['Gerado em', new Date().toLocaleString('pt-BR')],
+    [],
+    ['INDICADORES GERAIS'],
+    ['Total de processos no período', _repFiltrados.length],
+    ['Respondidos', resp],
+    ['Aguardando manifestação', aguard],
+    ['Sem status', semStatus],
+    ['Somente para conhecimento', conhec],
+    [],
+    ['POR DIRETORIA (TRAMITAÇÃO)'],
+    ['Diretoria','Qtd. processos'],
+    ...Object.entries(dirCount).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v]),
+    [],
+    ['POR STATUS'],
+    ['Status','Qtd. processos'],
+    ...Object.entries(statusCount).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,v]),
+  ];
+  const wsResumo=XLSX.utils.aoa_to_sheet(resumoData);
+  wsResumo['!cols']=[{wch:34},{wch:22}];
+
+  const colsOriginais=Object.keys(dados[0]||{});
+  const headerRow=colsOriginais;
+  const bodyRows=_repFiltrados.map(r=>colsOriginais.map(c=>{
+    const v=r[c];
+    if(v instanceof Date)return v.toLocaleDateString('pt-BR');
+    return v ?? '';
+  }));
+  const wsProc=XLSX.utils.aoa_to_sheet([headerRow,...bodyRows]);
+  wsProc['!cols']=colsOriginais.map(()=>({wch:20}));
+
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,wsResumo,'Resumo');
+  XLSX.utils.book_append_sheet(wb,wsProc,'Processos');
+
+  const fname=`Relatorio_${_repPeriod}_${range.label.replace(/[^a-zA-Z0-9]/g,'_')}.xlsx`;
+  XLSX.writeFile(wb,fname);
+}
+
+populateQuickOptions();
 
 loadData();
 iniciarPolling();
